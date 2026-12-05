@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, type D1Database, type D1PreparedStatement } from "../src/index";
 
-// Issue #7: band-graph endpoint tests. Same real-SQL harness as crud.test.ts:
+// Band-graph endpoint tests. Same real-SQL harness as crud.test.ts:
 // actual api/migrations/*.sql applied to node:sqlite, Hono app through a
 // D1-shaped adapter, so the Recursive CTE is observed, not mocked.
 const require = createRequire(import.meta.url);
@@ -85,7 +85,7 @@ type Graph = {
   edges: { from: string; to: string; via: string }[];
 };
 
-describe("issue #7: GET /api/bands/:id/graph", () => {
+describe("GET /api/bands/:id/graph", () => {
   it("finds C at depth 2 from A with via member labels", async () => {
     const res = await app.request("/api/bands/a/graph?depth=3", {}, ENV);
     expect(res.status).toBe(200);
@@ -165,7 +165,7 @@ describe("issue #7: GET /api/bands/:id/graph", () => {
   });
 });
 
-describe("issue #7: GET /api/bands/:id detail shape", () => {
+describe("GET /api/bands/:id detail shape", () => {
   it("returns band + members + releases + media_links", async () => {
     db.prepare("INSERT INTO releases (id, band_id, title, title_norm, release_type) VALUES (?, ?, ?, ?, ?)").run("r1", "a", "First Tape", "first tape", "Demo");
     db.prepare("INSERT INTO media_links (id, band_id, provider, url) VALUES (?, ?, ?, ?)").run(

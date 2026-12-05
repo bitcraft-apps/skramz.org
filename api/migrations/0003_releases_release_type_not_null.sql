@@ -1,4 +1,4 @@
--- Issue #21: releases.release_type must be NOT NULL.
+-- releases.release_type must be NOT NULL.
 -- The 0002 CHECK only constrains non-NULL values, so untyped releases (NULL)
 -- slipped through. SQLite cannot ALTER a column to add NOT NULL, so rebuild
 -- the table and copy rows back. The copy INSERT fails on any pre-existing

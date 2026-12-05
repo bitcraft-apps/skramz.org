@@ -1,4 +1,4 @@
--- Issue #20: NULL-safe dedupe for band_members.
+-- NULL-safe dedupe for band_members.
 -- SQLite treats NULLs as distinct in UNIQUE constraints, so the
 -- UNIQUE (band_id, member_id, role, joined_year) in 0002 allowed duplicate
 -- rows when role and/or joined_year were NULL. This expression index closes

@@ -2,8 +2,8 @@ import type { App } from "../lib/http";
 import { RELEASE_TYPES, fetchClaimSources, normalizeName, publicWriteError, readBody, requireAuth } from "../lib/http";
 
 function invalidReleaseType(value: unknown): boolean {
-  // releases.release_type is NOT NULL (issue #21); a present value must be in
-  // the enum (issue #8: "validate release_type enum"). Undefined (absent on
+  // releases.release_type is NOT NULL; a present value must be in
+  // the enum (validate the enum here, not only in the DDL). Undefined (absent on
   // PATCH) is allowed; null is never a valid type.
   if (value === undefined) return false;
   return !(typeof value === "string" && (RELEASE_TYPES as readonly string[]).includes(value));
@@ -37,7 +37,7 @@ export function registerReleases(app: App): void {
     if (!parsed.ok || typeof parsed.body.band_id !== "string" || typeof parsed.body.title !== "string" || !parsed.body.title.trim()) {
       return c.json({ error: { code: "invalid", message: "Fields band_id and title are required" } }, 422);
     }
-    // release_type is required (NOT NULL since issue #21): missing, null, or
+    // release_type is required (NOT NULL): missing, null, or
     // off-enum values all get the same 422 before hitting the DDL.
     if (typeof parsed.body.release_type !== "string" || invalidReleaseType(parsed.body.release_type)) {
       return c.json(
