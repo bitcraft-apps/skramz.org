@@ -18,7 +18,7 @@ No VPS, no open ports, no Postgres: D1 speaks SQLite (recursive CTEs included).
 
 ```bash
 task dev          # API worker (wrangler) + web
-task test         # vitest (api + web) + go test (cli-agent)
+task test         # vitest (api + web) + go test (cli-agent, once it exists)
 task migrate      # apply D1 migrations locally
 ```
 

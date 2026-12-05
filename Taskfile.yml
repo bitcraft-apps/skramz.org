@@ -23,7 +23,11 @@ tasks:
     cmd: pnpm build
 
   test:
-    deps: [test:api, test:web, test:cli]
+    desc: All tests (cli-agent is skipped until it has a go.mod)
+    deps: [test:api, test:web]
+    cmds:
+      - |
+        if [ -f cli-agent/go.mod ]; then (cd cli-agent && go test ./...); else echo "skipping test:cli: cli-agent/ has no go.mod"; fi
 
   test:api:
     dir: api

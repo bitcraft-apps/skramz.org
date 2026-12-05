@@ -8,12 +8,16 @@ Cost rule: Cloudflare free tier only; no VPS, no paid services.
 task dev          # API worker (wrangler dev) + web
 task dev:api      # Worker on :8787 (wrangler dev, D1 local)
 task dev:web      # Vite on :5173
-task test         # all tests (fails until cli-agent/ exists: it runs test:cli)
+task test         # all tests (skips test:cli until cli-agent/ has a go.mod)
 task test:api     # vitest in api/
 task test:web     # vitest in web/
-task test:cli     # go test in cli-agent/ (directory not created yet)
+task test:cli     # go test in cli-agent/ (no go.mod yet)
 task migrate      # apply D1 migrations locally
 ```
+
+`task` is not installed everywhere. Without it the same commands are
+`(cd api && pnpm test && pnpm typecheck)`, `(cd web && pnpm test && pnpm lint && pnpm build)`,
+and `(cd api && pnpm exec wrangler d1 migrations apply DB --local)`.
 
 ## Tooling
 

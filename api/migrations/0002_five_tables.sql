@@ -1,4 +1,4 @@
--- Issue #5: five-table schema (bands/members/band_members/releases/media_links)
+-- Five-table schema (bands/members/band_members/releases/media_links)
 -- exactly per docs/plans/2026-10-13-skramz-graph.md Part 1 DDL.
 -- Portable SQLite only; no Postgres-isms. Do not edit 0001_init.sql.
 CREATE TABLE bands (

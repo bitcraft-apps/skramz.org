@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, type D1Database, type D1PreparedStatement } from "../src/index";
 import { MEMBER_ROLES, publicWriteError, tokensEqual } from "../src/lib/http";
 
-// Real-SQL coverage for issue #8: the actual api/migrations/*.sql files are
+// Real-SQL coverage for the write API: the actual api/migrations/*.sql files are
 // applied to node:sqlite (same engine D1 uses locally) and the Hono app talks
 // to it through a small D1-shaped adapter, so handler SQL is observed, not mocked.
 const require = createRequire(import.meta.url);
@@ -78,7 +78,7 @@ afterEach(() => {
 
 const auth = { Authorization: `Bearer ${TOKEN}` };
 
-describe("issue #8: ingestion-token auth", () => {
+describe("ingestion-token auth", () => {
   it("unauthenticated POST returns 401 with the error envelope", async () => {
     const res = await app.request("/api/bands", { method: "POST", body: JSON.stringify({ name: "X" }) }, ENV);
     expect(res.status).toBe(401);
@@ -262,7 +262,7 @@ describe("issue #8: ingestion-token auth", () => {
   });
 });
 
-describe("issue #8: handler-layer validation", () => {
+describe("handler-layer validation", () => {
   it("invalid release_type returns 422 with the error envelope", async () => {
     const res = await app.request(
       "/api/releases",
@@ -279,7 +279,7 @@ describe("issue #8: handler-layer validation", () => {
     expect(json.error.message).toMatch(/release_type/);
   });
 
-  it("missing release_type returns 422 (NOT NULL since issue #21)", async () => {
+  it("missing release_type returns 422 (release_type is NOT NULL)", async () => {
     const res = await app.request(
       "/api/releases",
       {
@@ -295,7 +295,7 @@ describe("issue #8: handler-layer validation", () => {
     expect(json.error.message).toMatch(/release_type/);
   });
 
-  it("null release_type returns 422 (NOT NULL since issue #21)", async () => {
+  it("null release_type returns 422 (release_type is NOT NULL)", async () => {
     const res = await app.request(
       "/api/releases",
       {
@@ -363,7 +363,7 @@ describe("issue #8: handler-layer validation", () => {
   });
 });
 
-describe("issue #8: reads + paginated search", () => {
+describe("reads + paginated search", () => {
   it("GET /api/bands?search= matches LIKE on name_norm", async () => {
     const res = await app.request("/api/bands?search=SAET", {}, ENV);
     expect(res.status).toBe(200);
@@ -436,7 +436,7 @@ describe("issue #8: reads + paginated search", () => {
   });
 });
 
-describe("issue #29: /api/search cross-type cursor", () => {
+describe("/api/search cross-type cursor", () => {
   type Hit = { type: string; id: string; name: string };
   type Page = { hits: Hit[]; nextCursor: string | null };
   async function search(qs: string): Promise<{ status: number; json: Page & { error?: { code: string } } }> {
@@ -621,7 +621,7 @@ describe("per-type limits in /api/search", () => {
   });
 });
 
-describe("issue #8: PATCH writes", () => {
+describe("PATCH writes", () => {
   it("PATCH /api/bands/:id updates with a valid token", async () => {
     const res = await app.request(
       "/api/bands/b1",
@@ -673,7 +673,7 @@ describe("issue #8: PATCH writes", () => {
     expect(typeof release.u).toBe("string");
   });
 
-  it("PATCH /api/releases/:id rejects clearing release_type to null with 422 (issue #21)", async () => {
+  it("PATCH /api/releases/:id rejects clearing release_type to null with 422 (release_type is NOT NULL)", async () => {
     const res = await app.request(
       "/api/releases/r1",
       {
@@ -763,7 +763,7 @@ describe("sanitized DB errors", () => {
   });
 });
 
-describe("issue #36: no engine text leaks on any failure path", () => {
+describe("no engine text leaks on any failure path", () => {
   // Spec AC1: no substring matching engine internals in any 4xx/5xx body.
   const ENGINE_RE = /SQLite|D1_ERROR|constraint failed|no such (table|column)|unique|check constraint|sqlite|d1_/i;
 
@@ -860,7 +860,7 @@ describe("issue #36: no engine text leaks on any failure path", () => {
   });
 });
 
-describe("issue #38: length-independent token compare", () => {
+describe("length-independent token compare", () => {
   it("tokensEqual accepts equal tokens", async () => {
     await expect(tokensEqual(TOKEN, TOKEN)).resolves.toBe(true);
     await expect(tokensEqual("", "")).resolves.toBe(true);

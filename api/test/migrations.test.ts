@@ -118,7 +118,7 @@ describe("0002_five_tables migration (real DDL applied to local SQLite/D1-like D
     ).toThrow(/UNIQUE constraint failed/i);
   });
 
-  it("rejects duplicate band_members with NULL role/joined_year (issue #20)", () => {
+  it("rejects duplicate band_members with NULL role/joined_year (NULL-safe dedupe)", () => {
     seed(db);
     db.prepare("INSERT INTO band_members (id, band_id, member_id) VALUES (?, ?, ?)").run("bm-null-1", "b1", "m1");
     expect(() =>
@@ -126,7 +126,7 @@ describe("0002_five_tables migration (real DDL applied to local SQLite/D1-like D
     ).toThrow(/UNIQUE constraint failed/i);
   });
 
-  it("rejects duplicate band_members in every NULL combination (issue #20)", () => {
+  it("rejects duplicate band_members in every NULL combination (NULL-safe dedupe)", () => {
     seed(db);
     // Non-NULL role and year (seed row is bm1 = b1/m1/vocals/1997)
     expect(() =>
@@ -161,7 +161,7 @@ describe("0002_five_tables migration (real DDL applied to local SQLite/D1-like D
     ).toThrow(/CHECK constraint failed/i);
   });
 
-  it("rejects a NULL release_type (NOT NULL since issue #21)", () => {
+  it("rejects a NULL release_type (release_type is NOT NULL)", () => {
     seed(db);
     expect(() =>
       db.prepare("INSERT INTO releases (id, band_id, title) VALUES (?, ?, ?)").run("r2", "b1", "Untyped Tape"),
