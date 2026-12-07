@@ -29,7 +29,7 @@ and `(cd api && pnpm exec wrangler d1 migrations apply DB --local)`.
 - Prefer minimal, pragmatic solutions; avoid over-engineering.
 - No manual line wrapping at a fixed column in any file unless a configured linter enforces it.
 - D1 binding named `DB`; raw-SQL migrations in `api/migrations/`, keep SQL portable — no Postgres-isms. Free limits are hard walls: 100k req/day, 10ms CPU, 5M D1 row-reads/day.
-- Migrations: one 4-digit prefix per file, never reuse a number (Wrangler applies files lexicographically; `api/test/migrations.test.ts` fails on a new duplicate). The two `0003_*.sql` files are a frozen historical exception — do not rename them or add another `0003`. Production migrations apply only through `deploy-api` after a required-reviewer approval, with a pre-apply `wrangler d1 export` artifact; restore/rollback lives in `infra/d1.md`.
+- Migrations: one 4-digit prefix per file, never reuse a number (Wrangler applies files lexicographically; `api/test/migrations.test.ts` fails on a new duplicate). The two `0003_*.sql` files are a frozen historical exception — do not rename them or add another `0003`. Production migrations normally apply through `deploy-api` after a required-reviewer approval; the emergency manual path (`task migrate:prod`) and restore/rollback are in `infra/d1.md`.
 - Vite SPA with layout persistence (uninterrupted audio). TanStack Query for server state, Zustand for client UI state only. No Redux.
 - Tailwind CSS v4, 90s DIY Zine Brutalism.
 - Graph via `react-force-graph-2d` (canvas renderer), 500-node cap.
