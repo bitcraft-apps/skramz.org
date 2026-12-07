@@ -47,7 +47,7 @@ tasks:
     cmd: pnpm exec wrangler d1 migrations apply DB --local
 
   migrate:prod:
-    desc: Apply D1 migrations to production (explicit only)
+    desc: Apply D1 migrations to production (explicit only; export first, see infra/d1.md)
     dir: api
     cmd: pnpm exec wrangler d1 migrations apply DB --remote
 
