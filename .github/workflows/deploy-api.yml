@@ -1,5 +1,10 @@
 name: Deploy API
 
+# Production changes are deliberate: this job runs in the `production` GitHub
+# Environment, which requires a reviewer. A push to main waits for approval
+# before migrations or Worker code reach production. Restore and rollback rely
+# on D1 Time Travel; see infra/d1.md.
+
 on:
   push:
     branches: [main]
@@ -16,6 +21,7 @@ concurrency:
 jobs:
   deploy:
     name: Deploy Worker
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:

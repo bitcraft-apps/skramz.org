@@ -429,3 +429,39 @@ describe("0009 unconditional parent touch", () => {
     expect(bandStamp("b2")).not.toBe(OLD);
   });
 });
+
+describe("migration filenames (Wrangler applies them lexicographically)", () => {
+  const files = () =>
+    readdirSync(migrationsDir)
+      .filter((f) => f.endsWith(".sql"))
+      .sort();
+
+  it("uses NNNN_short_name.sql", () => {
+    for (const file of files()) {
+      expect(file, `${file} needs a 4-digit prefix and a short_name`).toMatch(/^\d{4}_[a-z0-9_]+\.sql$/);
+    }
+  });
+
+  it("never reuses a numeric prefix", () => {
+    const byPrefix = new Map<string, string[]>();
+    for (const file of files()) {
+      const prefix = file.slice(0, 4);
+      byPrefix.set(prefix, [...(byPrefix.get(prefix) ?? []), file]);
+    }
+    for (const [prefix, group] of byPrefix) {
+      if (prefix === "0003") {
+        // Historical pair, applied before the unique-prefix rule; both names
+        // are recorded in d1_migrations. Renaming an applied migration would
+        // make Wrangler re-run or skip it, so this pair stays frozen. Never add
+        // a third 0003 file: it would sort between the pair on a new database
+        // and after every later migration on an existing one.
+        expect(group).toEqual([
+          "0003_band_members_nullsafe_dedupe.sql",
+          "0003_releases_release_type_not_null.sql",
+        ]);
+        continue;
+      }
+      expect(group, `migration prefix ${prefix} is reused; use the next unused number`).toHaveLength(1);
+    }
+  });
+});
