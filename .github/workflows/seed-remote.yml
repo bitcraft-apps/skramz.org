@@ -158,11 +158,6 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: prod-backup-${{ github.run_id }}
-          path: ${{ runner.temp }}/prod-backup-${{ github.run_id }}.sql
-          retention-days: 30
       - name: Wipe seed tables (children first; restore stays manual)
         run: |
           pnpm exec wrangler d1 execute DB --remote --command="DELETE FROM claim_sources;"
