@@ -1,8 +1,10 @@
 name: Seed Remote D1
 
 # Remote seeding rides the same audited path as migrations: additive batches
-# apply automatically on merge, full rebuilds need an explicit gate.
+# apply automatically on merge, a full rebuild runs in the `production`
+# environment, so it waits for the same reviewer as a deploy.
 # Apply order always comes from api/seeds/manifest.txt (fails closed when missing).
+# No database dump leaves the runner: Time Travel is the pre-wipe backup (infra/d1.md).
 # Verify runs per-statement via --command: --file --json returns a summary row
 # with no per-query results, so piping it to a JSON check proves nothing.
 
@@ -13,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       WIPE:
-        description: 'Type WIPE to wipe prod D1 and re-apply the full manifest (a hashed backup is exported first)'
+        description: 'Type WIPE to wipe prod D1 and re-apply the full manifest (a Time Travel bookmark is recorded first)'
         required: true
         type: string
 
@@ -55,7 +57,9 @@ jobs:
       - name: Apply changed seed files in manifest order
         run: |
           [ -f seeds/manifest.txt ] || { echo "seeds/manifest.txt missing — refusing to guess apply order"; exit 1; }
-          git -C "$GITHUB_WORKSPACE" diff --name-only HEAD~1 HEAD -- api/seeds/ > /tmp/changed.txt
+          # Squash-only merges make HEAD~1 the previous main tip. --diff-filter=d
+          # drops deletions: a §5 takedown removes rows, so there is nothing to apply.
+          git -C "$GITHUB_WORKSPACE" diff --name-only --diff-filter=d HEAD~1 HEAD -- api/seeds/ > /tmp/changed.txt
           if [ ! -s /tmp/changed.txt ]; then echo "no seed files changed"; exit 0; fi
           # Fail closed: every changed data file must be listed in the manifest.
           while IFS= read -r f; do
@@ -111,8 +115,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Required reviewer on this environment is the explicit human gate.
-    environment: prod-data
+    # Same reviewer gate as deploy-api; infra/d1.md rules out a second environment.
+    environment: production
     defaults:
       run:
         working-directory: api
@@ -134,17 +138,23 @@ jobs:
           if grep -q '00000000-0000-0000-0000-000000000000' wrangler.toml; then echo "placeholder database_id still present"; exit 1; fi
       - name: Confirm WIPE input
         run: |
-          [ "${{ inputs.WIPE }}" = "WIPE" ] || { echo "refusing rebuild without WIPE input"; exit 1; }
+          [ "$WIPE" = "WIPE" ] || { echo "refusing rebuild without WIPE input"; exit 1; }
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - name: Export hashed backup before wipe
+          WIPE: ${{ inputs.WIPE }}
+      - name: Record pre-wipe Time Travel bookmark
+        # The restore path is Time Travel, so no dump is written here: this
+        # repository is public, and an uploaded artifact would expose every row.
         run: |
-          OUT="$RUNNER_TEMP/prod-backup-${{ github.run_id }}.sql"
-          pnpm exec wrangler d1 export DB --remote --output="$OUT"
-          sha256sum "$OUT" | tee /tmp/backup.sha
-          echo "### Prod backup \`prod-backup-${{ github.run_id }}.sql\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "\`$(cat /tmp/backup.sha)\`" >> "$GITHUB_STEP_SUMMARY"
+          pnpm exec wrangler d1 time-travel info DB --json > /tmp/bookmark.json
+          BOOKMARK=$(python3 -c 'import json; print(json.load(open("/tmp/bookmark.json"))["bookmark"])')
+          [ -n "$BOOKMARK" ] || { echo "no Time Travel bookmark returned"; exit 1; }
+          {
+            echo "### Pre-wipe Time Travel bookmark"
+            echo
+            echo "\`$BOOKMARK\`"
+            echo
+            echo "Restore: \`pnpm exec wrangler d1 time-travel restore DB --bookmark=$BOOKMARK\` from \`api/\` with the real database_id."
+          } >> "$GITHUB_STEP_SUMMARY"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
