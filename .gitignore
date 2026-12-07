@@ -27,7 +27,6 @@ pgdata/
 # Wrangler / Cloudflare
 .wrangler/
 web/.wrangler/
-d1-export/
 
 # pnpm
 .pnpm-store
