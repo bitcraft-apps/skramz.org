@@ -86,8 +86,14 @@ jobs:
           [ -f seeds/manifest.txt ] || { echo "seeds/manifest.txt missing"; exit 1; }
           python3 - <<'EOF'
           import json, subprocess, sys
-          sql = open('seeds/_verify.sql').read()
-          stmts = [s.strip() for s in sql.split(';') if s.strip()]
+          raw = open('seeds/_verify.sql').read()
+          # wrangler rejects a --command value that begins with "--", and the
+          # file opens with comments, so drop comment-only lines per statement.
+          stmts = []
+          for chunk in raw.split(';'):
+              body = '\n'.join(l for l in chunk.splitlines() if not l.lstrip().startswith('--')).strip()
+              if body:
+                  stmts.append(body)
           assert stmts, "no statements in seeds/_verify.sql"
           for i, stmt in enumerate(stmts, 1):
               out = subprocess.run(
@@ -185,8 +191,14 @@ jobs:
         run: |
           python3 - <<'EOF'
           import json, subprocess, sys
-          sql = open('seeds/_verify.sql').read()
-          stmts = [s.strip() for s in sql.split(';') if s.strip()]
+          raw = open('seeds/_verify.sql').read()
+          # wrangler rejects a --command value that begins with "--", and the
+          # file opens with comments, so drop comment-only lines per statement.
+          stmts = []
+          for chunk in raw.split(';'):
+              body = '\n'.join(l for l in chunk.splitlines() if not l.lstrip().startswith('--')).strip()
+              if body:
+                  stmts.append(body)
           assert stmts, "no statements in seeds/_verify.sql"
           for i, stmt in enumerate(stmts, 1):
               out = subprocess.run(
