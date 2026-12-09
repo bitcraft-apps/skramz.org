@@ -37,16 +37,8 @@ function hostAllowed(host: string, allowed: readonly string[]): boolean {
 
 // Navigable citation link (the ledger): http stays valid because archived
 // zine and label pages are often http-only. Never executable.
-export function httpUrl(
-  value: unknown,
-  allowedHosts?: readonly string[],
-): string | null {
-  const parsed = parseWebUrl(value);
-  if (!parsed) return null;
-  if (allowedHosts && !hostAllowed(parsed.hostname.toLowerCase(), allowedHosts)) {
-    return null;
-  }
-  return parsed.href;
+export function httpUrl(value: unknown): string | null {
+  return parseWebUrl(value)?.href ?? null;
 }
 
 // Strict https, for outbound buttons and iframe src: listen list, elsewhere

@@ -17,7 +17,7 @@ export function invalidBandLink(portal: unknown, url: unknown): string | null {
   if (typeof url !== "string" || !url.trim()) {
     return "Field url is required";
   }
-  // One parse: httpsUrl gives the canonical URL, hostAllowed the portal check.
+  // httpsUrl validates/normalises the scheme, hostAllowed is the portal check.
   const parsed = httpsUrl(url);
   if (!parsed) return "Field url must be a valid https URL";
   if (!hostAllowed(new URL(parsed).hostname.toLowerCase(), PORTAL_HOSTS[portal])) {
