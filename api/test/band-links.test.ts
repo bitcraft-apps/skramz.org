@@ -206,4 +206,30 @@ describe("PATCH /api/band-links/:id", () => {
     );
     expect(res.status).toBe(200);
   });
+
+  it("rejects a non-string band_id instead of writing it (422)", async () => {
+    db.prepare("INSERT INTO band_links (id, band_id, portal, url) VALUES (?, ?, ?, ?)").run("x1", "b1", "discogs", "https://www.discogs.com/artist/1-X");
+    for (const band_id of [{}, 42, [], "", "  "]) {
+      const res = await app.request(
+        "/api/band-links/x1",
+        { method: "PATCH", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ band_id }) },
+        ENV,
+      );
+      expect(res.status).toBe(422);
+      const json = (await res.json()) as { error: { code: string; message: string } };
+      expect(json.error.code).toBe("invalid");
+      expect(json.error.message).toContain("band_id");
+    }
+    expect(db.prepare("SELECT band_id FROM band_links WHERE id = 'x1'").get()).toMatchObject({ band_id: "b1" });
+  });
+
+  it("accepts a valid band_id patch (200)", async () => {
+    db.prepare("INSERT INTO band_links (id, band_id, portal, url) VALUES (?, ?, ?, ?)").run("x1", "b1", "discogs", "https://www.discogs.com/artist/1-X");
+    const res = await app.request(
+      "/api/band-links/x1",
+      { method: "PATCH", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ band_id: "b2" }) },
+      ENV,
+    );
+    expect(res.status).toBe(200);
+  });
 });

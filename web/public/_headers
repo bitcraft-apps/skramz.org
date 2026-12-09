@@ -2,10 +2,11 @@
 # assets root; Vite copies web/public/ into dist/). The CSP is the backstop for
 # the URL validation in api/src/lib/http.ts and web/src/urls.ts: even a row
 # that slipped past both cannot run script, load an unknown frame, or re-base
-# relative URLs. frame-src mirrors EMBED_HOSTS in api/src/lib/http.ts and the
-# web embed guard — add a provider to all three. Workers static assets only
-# apply this when serving the built assets, so `vite dev` is unaffected.
+# relative URLs. frame-src must list every EMBED_HOSTS entry (apex + *.), in
+# this file, api/src/lib/http.ts and web/src/urls.ts; api/test/embed-hosts.test.ts
+# and web/src/urls.test.ts fail when the lists drift. Workers static assets
+# only apply this when serving the built assets, so `vite dev` is unaffected.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://media.skramz.org https://cloudflareinsights.com; connect-src 'self' https://api.skramz.org https://cloudflareinsights.com; frame-src https://bandcamp.com https://*.bandcamp.com https://www.youtube.com https://*.youtube.com https://www.youtube-nocookie.com https://*.youtube-nocookie.com https://open.spotify.com https://*.spotify.com https://w.soundcloud.com https://*.soundcloud.com https://player.vimeo.com https://*.vimeo.com https://music.apple.com https://*.music.apple.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://media.skramz.org https://cloudflareinsights.com; connect-src 'self' https://api.skramz.org https://cloudflareinsights.com; frame-src https://bandcamp.com https://*.bandcamp.com https://youtube.com https://www.youtube.com https://*.youtube.com https://youtube-nocookie.com https://www.youtube-nocookie.com https://*.youtube-nocookie.com https://spotify.com https://open.spotify.com https://*.spotify.com https://soundcloud.com https://w.soundcloud.com https://*.soundcloud.com https://vimeo.com https://player.vimeo.com https://*.vimeo.com https://music.apple.com https://*.music.apple.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Referrer-Policy: strict-origin-when-cross-origin
   X-Content-Type-Options: nosniff

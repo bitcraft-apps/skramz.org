@@ -18,8 +18,10 @@
   Serves the CSP from ADR-0011, `Referrer-Policy` and `nosniff`.
   Verify locally with `pnpm build && pnpm exec wrangler dev --port 8791`
   (8787 is the API worker) then `curl -sI http://127.0.0.1:8791/`.
-  Adding an embed provider means updating `frame-src` here and
-  `EMBED_HOSTS` in `api/src/lib/http.ts`.
+  Adding an embed provider means updating `frame-src` here plus
+  `EMBED_HOSTS` in `api/src/lib/http.ts` and `web/src/urls.ts`; the drift
+  tests (`api/test/embed-hosts.test.ts`, `web/src/urls.test.ts`) fail if
+  the three lists disagree.
 - **Supersedes:** `infra/pages.md` (deleted after cutover verification).
 
 ## Env vars (Production + Preview)

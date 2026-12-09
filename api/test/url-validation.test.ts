@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, type D1Database, type D1PreparedStatement } from "../src/index";
-import { EMBED_HOSTS, httpsUrl, invalidField } from "../src/lib/http";
+import { EMBED_HOSTS, httpUrl, httpsUrl, invalidField } from "../src/lib/http";
 
 // Same real-SQL harness as crud.test.ts: actual api/migrations/*.sql applied
 // to node:sqlite behind a D1-shaped adapter.
@@ -129,6 +129,10 @@ describe("httpsUrl", () => {
     }
   });
 
+  it("rejects plain http (outbound actions and iframes are https-only)", () => {
+    expect(httpsUrl("http://press.example.org/review")).toBeNull();
+  });
+
   it("enforces apex-or-subdomain host allowlists", () => {
     expect(httpsUrl("https://bandcamp.com/EmbeddedPlayer/album=1", EMBED_HOSTS)).not.toBeNull();
     expect(httpsUrl("https://saetia.bandcamp.com/album/x", EMBED_HOSTS)).not.toBeNull();
@@ -137,6 +141,21 @@ describe("httpsUrl", () => {
     // Lookalike suffixes are not subdomains of an allowed apex.
     expect(httpsUrl("https://evilbandcamp.com/x", EMBED_HOSTS)).toBeNull();
     expect(httpsUrl("https://bandcamp.com.evil.example/x", EMBED_HOSTS)).toBeNull();
+  });
+});
+
+describe("httpUrl", () => {
+  it("keeps archived http citations and canonicalises the stored value", () => {
+    expect(httpUrl("http://www.ebullition.com/catalog43.html")).toBe(
+      "http://www.ebullition.com/catalog43.html",
+    );
+    expect(httpUrl("HTTPS://Press.Example.org")).toBe("https://press.example.org/");
+  });
+
+  it("still rejects non-navigation schemes and junk", () => {
+    for (const value of ["javascript:alert(1)", "data:text/html,x", "", "not a url", null, 7]) {
+      expect(httpUrl(value)).toBeNull();
+    }
   });
 });
 
@@ -250,15 +269,19 @@ describe("claim_sources are re-validated on read", () => {
     ).run(id, "band", "b1", "location", "Portland", "confirmed", 2, url, "2026-10-20");
   }
 
-  it("keeps the row but drops a non-https link", async () => {
+  it("keeps the row but drops an unusable link", async () => {
     insertSource("c-bad", "javascript:alert(1)");
     insertSource("c-good", "https://press.example.org/review");
+    // Archived zine/label pages are often http-only; a citation link is
+    // navigation, not execution, so it survives the read gate.
+    insertSource("c-http", "http://www.ebullition.com/catalog43.html");
     const res = await app.request("/api/bands/b1", {}, ENV);
     expect(res.status).toBe(200);
     const json = (await res.json()) as { sources: { id: string; source_url: string | null }[] };
     const byId = new Map(json.sources.map((row) => [row.id, row.source_url]));
     expect(byId.get("c-bad")).toBeNull();
     expect(byId.get("c-good")).toBe("https://press.example.org/review");
+    expect(byId.get("c-http")).toBe("http://www.ebullition.com/catalog43.html");
   });
 
   it("drops a non-https link on the release detail read too", async () => {

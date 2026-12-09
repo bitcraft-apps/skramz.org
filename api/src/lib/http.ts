@@ -108,9 +108,10 @@ export function parseLimit(raw: string | undefined): number {
 // encyclopedia renders, and href/src attributes in the SPA. Both are checked
 // here before the write, so a wrong type or scheme never reaches D1.
 
-// Embed iframes are the only third-party origin the page allows. One list
-// feeds the API validator, the web read-side guard and the CSP frame-src
-// (web/public/_headers) — adding a provider means editing all three.
+// Embed iframes are the only third-party origin the page allows. This list,
+// the web copy in web/src/urls.ts and the CSP frame-src list in
+// web/public/_headers are checked against each other by
+// api/test/embed-hosts.test.ts — add a provider to all three.
 export const EMBED_HOSTS: readonly string[] = [
   "bandcamp.com",
   "youtube.com",
@@ -145,15 +146,14 @@ export const TEXT_FIELD: FieldRule = { kind: "string", nullable: true };
 
 export const ID_FIELD: FieldRule = { kind: "string", nonEmpty: true };
 
-function hostAllowed(host: string, allowed: readonly string[]): boolean {
+export function hostAllowed(host: string, allowed: readonly string[]): boolean {
   return allowed.some((base) => host === base || host.endsWith(`.${base}`));
 }
 
-// `https:` URL, optionally constrained to an allowlist. Returns the trimmed
-// URL (what callers should store) or null when the value is unusable.
-// URL parsing is what rejects `javascript:`/`data:` and scheme-confusion
-// spellings that a `startsWith("https://")` check would let through.
-export function httpsUrl(value: unknown, allowedHosts?: readonly string[]): string | null {
+// Parse once, keep only the two navigable schemes. Everything that rejects
+// `javascript:` / `data:` (and scheme-confusion spellings a
+// `startsWith("https://")` check would let through) starts here.
+function parseWebUrl(value: unknown): URL | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -163,9 +163,26 @@ export function httpsUrl(value: unknown, allowedHosts?: readonly string[]): stri
   } catch {
     return null;
   }
-  if (parsed.protocol !== "https:") return null;
+  return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed : null;
+}
+
+// Navigable citation link: http is allowed because archived zine and label
+// pages are often http-only, and a link is navigation, not execution. Used for
+// claim_sources.source_url. Returns the canonical href (what callers store).
+export function httpUrl(value: unknown, allowedHosts?: readonly string[]): string | null {
+  const parsed = parseWebUrl(value);
+  if (!parsed) return null;
   if (allowedHosts && !hostAllowed(parsed.hostname.toLowerCase(), allowedHosts)) return null;
-  return trimmed;
+  return parsed.href;
+}
+
+// Strict https, for anything rendered as an outbound button or an iframe src
+// (`media_links`, `band_links`). Optional apex-or-subdomain host allowlist.
+export function httpsUrl(value: unknown, allowedHosts?: readonly string[]): string | null {
+  const parsed = parseWebUrl(value);
+  if (!parsed || parsed.protocol !== "https:") return null;
+  if (allowedHosts && !hostAllowed(parsed.hostname.toLowerCase(), allowedHosts)) return null;
+  return parsed.href;
 }
 
 // Table-driven scalar check for one write body. Only keys present in the body
@@ -273,8 +290,9 @@ export async function fetchClaimSources(
     .all<ClaimSourceRow>();
   // Re-validated on read (defence in depth): rows written before the write
   // gate, or straight into D1 by seeds, still cannot become an executable
-  // href. The row is kept; only its link is dropped.
-  return rows.results.map((row) => ({ ...row, source_url: httpsUrl(row.source_url) }));
+  // href. http stays valid here — archived citations are often http-only —
+  // and the row is kept; only an unusable link is dropped.
+  return rows.results.map((row) => ({ ...row, source_url: httpUrl(row.source_url) }));
 }
 
 // Writes require `Authorization: Bearer <INGESTION_TOKEN>` (timing-safe

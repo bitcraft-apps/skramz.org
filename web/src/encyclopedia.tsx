@@ -4,7 +4,7 @@ import { trackEvent } from "./events";
 import { useBand, useMember, useRelease, type BandLink, type ClaimSourceRow } from "./hooks";
 import { artUrl } from "./media";
 import { usePlayerStore } from "./stores/playerStore";
-import { externalUrl } from "./urls";
+import { EMBED_HOSTS, externalUrl, httpUrl } from "./urls";
 
 // Graph loads only with band + graph pages; the player slot never unmounts.
 const GraphView = lazy(() => import("./GraphView"));
@@ -68,12 +68,13 @@ function RoleChips({ roles }: { roles: string[] }) {
   );
 }
 
-// Non-blank https embed_url, or null when the link is outbound-only. Hosts
-// are enforced on write (EMBED_HOSTS in api/src/lib/http.ts) and again by
-// CSP frame-src (web/public/_headers), so the read side only checks the
-// scheme: a legacy off-allowlist row falls back to its outbound link.
+// Non-blank https embed_url on an allowlisted provider, or null when the
+// link is outbound-only. Hosts are checked on write (EMBED_HOSTS in
+// api/src/lib/http.ts), here, and by CSP frame-src, so a legacy row from a
+// provider we do not allow falls back to its outbound link instead of
+// rendering a play button that would only produce a blocked frame.
 function embedUrl(link: Record<string, unknown>): string | null {
-  return externalUrl(link.embed_url);
+  return externalUrl(link.embed_url, EMBED_HOSTS);
 }
 
 // Shared listen section for band + release views. Zero links render a
@@ -634,7 +635,7 @@ function LedgerRow({
           : row.value;
   const stateText =
     state === "winner" || state === "attests" ? "on page" : state;
-  const sourceHref = externalUrl(row.source_url);
+  const sourceHref = httpUrl(row.source_url);
   const host = hostOf(sourceHref);
   // Notes explain only; display values and winner logic never read them.
   // The note stays visible verbatim but out of the accessible name, so
@@ -872,7 +873,7 @@ export function BandView() {
     fieldStatus(groups.get(field));
   const domainOf = (field: string): string | null => {
     const rows = groups.get(field);
-    const url = rows?.map((r) => externalUrl(r.source_url)).find(Boolean);
+    const url = rows?.map((r) => httpUrl(r.source_url)).find(Boolean);
     return hostOf(url);
   };
   const metaSegments = [
@@ -920,12 +921,12 @@ export function BandView() {
     // source link, so the badge never names one portal while landing on a
     // row that shows none.
     const target =
-      related.find((candidate) => externalUrl(candidate.source_url) !== null) ??
+      related.find((candidate) => httpUrl(candidate.source_url) !== null) ??
       related[0];
     return (
       <FieldMarker
         status={status}
-        domain={hostOf(externalUrl(target?.source_url))}
+        domain={hostOf(httpUrl(target?.source_url))}
         href={target ? `#${ledgerRowId(target)}` : "#sources"}
       />
     );
