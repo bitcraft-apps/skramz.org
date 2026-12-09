@@ -1,5 +1,5 @@
 import type { App } from "../lib/http";
-import { publicWriteError, readBody, requireAuth } from "../lib/http";
+import { httpsUrl, publicWriteError, readBody, requireAuth } from "../lib/http";
 
 // Portal allowlist: adding a portal (YouTube, Bandcamp, ...) is one map
 // entry here, one DDL CHECK value, one icon-map entry on the web side.
@@ -17,16 +17,8 @@ export function invalidBandLink(portal: unknown, url: unknown): string | null {
   if (typeof url !== "string" || !url.trim()) {
     return "Field url is required";
   }
-  let host: string;
-  try {
-    const parsed = new URL(url.trim());
-    if (parsed.protocol !== "https:") return "Field url must be a valid https URL";
-    host = parsed.hostname.toLowerCase();
-  } catch {
-    return "Field url must be a valid https URL";
-  }
-  const ok = PORTAL_HOSTS[portal].some((base) => host === base || host.endsWith(`.${base}`));
-  if (!ok) {
+  if (!httpsUrl(url)) return "Field url must be a valid https URL";
+  if (!httpsUrl(url, PORTAL_HOSTS[portal])) {
     return `Field url must be on ${PORTAL_HOSTS[portal].join(", ")}`;
   }
   return null;

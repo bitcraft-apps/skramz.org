@@ -13,6 +13,13 @@
 - **Deploy:** `.github/workflows/deploy-web.yml` — `deploy` job on `main`
   push to production, `preview` job on PRs (non-production version;
   fork PRs skip only the upload). No Pages GitHub integration.
+- **Security headers:** `web/public/_headers` (Vite copies it to `dist/`,
+  Workers Static Assets applies it per response, SPA fallback included).
+  Serves the CSP from ADR-0011, `Referrer-Policy` and `nosniff`.
+  Verify locally with `pnpm build && pnpm exec wrangler dev --port 8791`
+  (8787 is the API worker) then `curl -sI http://127.0.0.1:8791/`.
+  Adding an embed provider means updating `frame-src` here and
+  `EMBED_HOSTS` in `api/src/lib/http.ts`.
 - **Supersedes:** `infra/pages.md` (deleted after cutover verification).
 
 ## Env vars (Production + Preview)

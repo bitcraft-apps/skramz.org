@@ -68,4 +68,16 @@ describe("layout persistence", () => {
     ).toBeInTheDocument();
     expect(screen.getByTestId("player-embed")).toBe(embed);
   });
+
+  it("never renders a non-https embed from persisted state", () => {
+    // localStorage is client-writable, so the queue is re-checked at render.
+    usePlayerStore.getState().play("javascript:alert(1)");
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId("player-embed")).toBeNull();
+    expect(screen.getByText("track unavailable")).toBeInTheDocument();
+  });
 });

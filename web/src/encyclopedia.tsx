@@ -4,6 +4,7 @@ import { trackEvent } from "./events";
 import { useBand, useMember, useRelease, type BandLink, type ClaimSourceRow } from "./hooks";
 import { artUrl } from "./media";
 import { usePlayerStore } from "./stores/playerStore";
+import { externalUrl } from "./urls";
 
 // Graph loads only with band + graph pages; the player slot never unmounts.
 const GraphView = lazy(() => import("./GraphView"));
@@ -67,11 +68,12 @@ function RoleChips({ roles }: { roles: string[] }) {
   );
 }
 
-// Non-blank embed_url, or null when the link is outbound-only.
+// Non-blank https embed_url, or null when the link is outbound-only. Hosts
+// are enforced on write (EMBED_HOSTS in api/src/lib/http.ts) and again by
+// CSP frame-src (web/public/_headers), so the read side only checks the
+// scheme: a legacy off-allowlist row falls back to its outbound link.
 function embedUrl(link: Record<string, unknown>): string | null {
-  return typeof link.embed_url === "string" && link.embed_url.trim()
-    ? link.embed_url
-    : null;
+  return externalUrl(link.embed_url);
 }
 
 // Shared listen section for band + release views. Zero links render a
@@ -80,7 +82,9 @@ function embedUrl(link: Record<string, unknown>): string | null {
 // enter the queue.
 function ListenList({ links }: { links: Record<string, unknown>[] }) {
   const items = links.filter(
-    (link) => typeof link.id === "string" && typeof link.url === "string",
+    (link) =>
+      typeof link.id === "string" &&
+      (externalUrl(link.url) !== null || embedUrl(link) !== null),
   );
   if (items.length === 0) return <p>No streams yet.</p>;
   const playFrom = (start: string) => {
@@ -105,7 +109,13 @@ function ListenList({ links }: { links: Record<string, unknown>[] }) {
           </li>
         ) : (
           <li key={str(item, "id")}>
-            <a href={str(item, "url")} target="_blank" rel="noreferrer">
+            {/* The filter above guarantees an https url when there is no
+                embed, so the fallback is always a real href. */}
+            <a
+              href={externalUrl(item.url) as string}
+              target="_blank"
+              rel="noreferrer"
+            >
               {provider}
             </a>
           </li>
@@ -161,9 +171,10 @@ const GENERIC_DISC_PATH =
 // "Elsewhere" strip: external profile buttons under the band header. Hidden
 // entirely when links is empty — no empty box, no layout shift in the player.
 function ElsewhereStrip({ links }: { links: BandLink[] }) {
-  const items = links.filter(
-    (link) => typeof link.portal === "string" && typeof link.url === "string" && link.url,
-  );
+  const items = links.flatMap((link) => {
+    const url = externalUrl(link.url);
+    return typeof link.portal === "string" && url ? [{ ...link, url }] : [];
+  });
   if (items.length === 0) return null;
   return (
     <section aria-label="elsewhere" className="mt-3">
@@ -623,7 +634,8 @@ function LedgerRow({
           : row.value;
   const stateText =
     state === "winner" || state === "attests" ? "on page" : state;
-  const host = hostOf(row.source_url);
+  const sourceHref = externalUrl(row.source_url);
+  const host = hostOf(sourceHref);
   // Notes explain only; display values and winner logic never read them.
   // The note stays visible verbatim but out of the accessible name, so
   // screen readers announce the row state without the full note text.
@@ -631,10 +643,10 @@ function LedgerRow({
   const noteId = note ? `ledger-note-${row.id}` : undefined;
   // The verification date stays out of the row layout (it wrapped rows at
   // desktop width) and lives in the link title + aria-label instead.
-  const linkTitle = row.source_url
+  const linkTitle = sourceHref
     ? row.accessed_at
-      ? `${row.source_url} (accessed ${row.accessed_at})`
-      : row.source_url
+      ? `${sourceHref} (accessed ${row.accessed_at})`
+      : sourceHref
     : null;
   return (
     <li
@@ -679,15 +691,15 @@ function LedgerRow({
         {" · "}
         <span>{tierLabel(row.tier)}</span>
         {" · "}
-        {row.source_url && linkTitle ? (
+        {sourceHref && linkTitle ? (
           <a
-            href={row.source_url}
+            href={sourceHref}
             target="_blank"
             rel="noreferrer"
             className="font-bold underline hover:bg-acid"
             title={linkTitle}
           >
-            {sourceLinkLabel(row.source_url)}
+            {sourceLinkLabel(sourceHref)}
           </a>
         ) : (
           <span>—</span>
@@ -860,10 +872,8 @@ export function BandView() {
     fieldStatus(groups.get(field));
   const domainOf = (field: string): string | null => {
     const rows = groups.get(field);
-    const row = rows?.find(
-      (r) => typeof r.source_url === "string" && r.source_url,
-    );
-    return hostOf(row?.source_url);
+    const url = rows?.map((r) => externalUrl(r.source_url)).find(Boolean);
+    return hostOf(url);
   };
   const metaSegments = [
     location && { text: location, field: "location" },
@@ -910,14 +920,12 @@ export function BandView() {
     // source link, so the badge never names one portal while landing on a
     // row that shows none.
     const target =
-      related.find(
-        (candidate) =>
-          typeof candidate.source_url === "string" && candidate.source_url,
-      ) ?? related[0];
+      related.find((candidate) => externalUrl(candidate.source_url) !== null) ??
+      related[0];
     return (
       <FieldMarker
         status={status}
-        domain={hostOf(target?.source_url)}
+        domain={hostOf(externalUrl(target?.source_url))}
         href={target ? `#${ledgerRowId(target)}` : "#sources"}
       />
     );

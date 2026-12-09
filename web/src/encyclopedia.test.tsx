@@ -493,6 +493,36 @@ describe("release listen section", () => {
     // Only the embeddable link enters the queue.
     expect(usePlayerStore.getState().queue).toEqual([]);
   });
+
+  it("never renders or queues a non-https url or embed_url", async () => {
+    stubApi({
+      ...releasePayload,
+      media_links: [
+        {
+          id: "l-evil",
+          provider: "bandcamp",
+          url: "javascript:alert(1)",
+          embed_url: "javascript:alert(2)",
+        },
+        {
+          id: "l-data",
+          provider: "youtube",
+          url: "data:text/html,<script>alert(3)</script>",
+          embed_url: "data:text/html,<script>alert(4)</script>",
+        },
+      ],
+    });
+    renderRelease();
+    // Rows whose url and embed_url are both unusable are dropped rather than
+    // rendered: nothing executable reaches href/src and nothing enters the
+    // queue. The evidence ledger still records the claim.
+    expect(await screen.findByText("No streams yet.")).toBeInTheDocument();
+    expect(document.querySelector("main a[href]")).toBeNull();
+    expect(screen.queryByRole("button", { name: /play/ })).toBeNull();
+    expect(usePlayerStore.getState().queue).toEqual([]);
+    expect(document.querySelector("a[href^='javascript:']")).toBeNull();
+    expect(document.querySelector("a[href^='data:']")).toBeNull();
+  });
 });
 
 describe("band elsewhere strip", () => {
@@ -1668,9 +1698,12 @@ describe("band evidence connections", () => {
     expect(
       within(ledger).getByRole("link", { name: "example.org" }),
     ).toHaveAttribute("href", "https://example.org/");
-    expect(
-      within(ledger).getByRole("link", { name: "source" }),
-    ).toHaveAttribute("href", "not a url");
+    // A stored non-URL never becomes an href; the row keeps its evidence
+    // text but renders the neutral no-link marker instead.
+    expect(within(ledger).queryByRole("link", { name: "source" })).toBeNull();
+    const bad = ledger.querySelector("#ledger-row-c-bad");
+    expect(bad?.textContent).toContain("c-bad");
+    expect(bad?.querySelector("a")).toBeNull();
   });
 });
 

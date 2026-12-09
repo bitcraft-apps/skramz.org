@@ -1,5 +1,26 @@
 import type { App } from "../lib/http";
-import { fetchClaimSources, publicWriteError, readBody, requireAuth } from "../lib/http";
+import {
+  EMBED_HOSTS,
+  type FieldRule,
+  fetchClaimSources,
+  httpsUrl,
+  invalidField,
+  publicWriteError,
+  readBody,
+  requireAuth,
+} from "../lib/http";
+
+// media_links is the only table whose values are rendered as href/src, so its
+// rules are the strictest: `url` is an outbound https link, `embed_url` is an
+// iframe src on a known provider host. `provider` stays free text (the label
+// the listener sees), so it cannot be the allowlist key.
+const MEDIA_LINK_FIELDS: Record<string, FieldRule> = {
+  release_id: { kind: "string", nullable: true, nonEmpty: true },
+  band_id: { kind: "string", nullable: true, nonEmpty: true },
+  provider: { kind: "string", nonEmpty: true },
+  url: { kind: "https" },
+  embed_url: { kind: "https", nullable: true, hosts: EMBED_HOSTS },
+};
 
 function singleParentViolation(releaseId: unknown, bandId: unknown): boolean {
   // Exactly one parent required (mirrors the DDL CHECK at handler layer).
@@ -29,11 +50,14 @@ export function registerMediaLinks(app: App): void {
     const parsed = await readBody(c);
     if (
       !parsed.ok ||
-      typeof parsed.body.provider !== "string" ||
-      typeof parsed.body.url !== "string" ||
-      !parsed.body.url.trim()
+      parsed.body.provider === undefined ||
+      parsed.body.url === undefined
     ) {
       return c.json({ error: { code: "invalid", message: "Fields provider and url are required" } }, 422);
+    }
+    const problem = invalidField(parsed.body, MEDIA_LINK_FIELDS);
+    if (problem) {
+      return c.json({ error: { code: "invalid", message: problem } }, 422);
     }
     if (singleParentViolation(parsed.body.release_id, parsed.body.band_id)) {
       return c.json(
@@ -45,9 +69,9 @@ export function registerMediaLinks(app: App): void {
       id: crypto.randomUUID(),
       release_id: parsed.body.release_id ?? null,
       band_id: parsed.body.band_id ?? null,
-      provider: parsed.body.provider,
-      url: parsed.body.url.trim(),
-      embed_url: parsed.body.embed_url ?? null,
+      provider: (parsed.body.provider as string).trim(),
+      url: httpsUrl(parsed.body.url) as string,
+      embed_url: parsed.body.embed_url == null ? null : (httpsUrl(parsed.body.embed_url, EMBED_HOSTS) as string),
     };
     try {
       await c.env.DB.prepare(
@@ -87,9 +111,21 @@ export function registerMediaLinks(app: App): void {
         422,
       );
     }
+    // Only the keys being written are validated: a legacy row with an
+    // off-allowlist embed stays patchable for unrelated fields, and its bad
+    // value is dropped on read (fetchClaimSources / the web URL guard).
+    const problem = invalidField(parsed.body, MEDIA_LINK_FIELDS);
+    if (problem) {
+      return c.json({ error: { code: "invalid", message: problem } }, 422);
+    }
     const patch: Record<string, unknown> = {};
-    for (const key of ["release_id", "band_id", "provider", "url", "embed_url"]) {
+    for (const key of ["release_id", "band_id"]) {
       if (parsed.body[key] !== undefined) patch[key] = parsed.body[key];
+    }
+    if (parsed.body.provider !== undefined) patch.provider = (parsed.body.provider as string).trim();
+    if (parsed.body.url !== undefined) patch.url = httpsUrl(parsed.body.url);
+    if (parsed.body.embed_url !== undefined) {
+      patch.embed_url = parsed.body.embed_url === null ? null : httpsUrl(parsed.body.embed_url, EMBED_HOSTS);
     }
     if (Object.keys(patch).length === 0) {
       return c.json({ error: { code: "invalid", message: "Nothing to update" } }, 422);
