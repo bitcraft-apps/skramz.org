@@ -72,8 +72,10 @@ wiki sites), so citations cannot be held to https-only.
 
 ## Consequences
 
-- A `javascript:` write to any of the three URL fields returns 422; an
-  existing bad row cannot render an executable link at any layer.
+- A `javascript:`/`data:` URL in a `media_links` or `band_links` write
+  returns 422, and in any seeded URL fails `_verify.sql`. An existing bad
+  row cannot render an executable link at any layer (write gate, read
+  guard, CSP).
 - Numeric columns only ever hold numbers or NULL; a rejected patch
   leaves the stored row untouched.
 - Adding an embed provider is three list edits: `EMBED_HOSTS`
