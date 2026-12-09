@@ -51,7 +51,7 @@ describe("layout persistence", () => {
   });
 
   it("keeps the playing embed mounted across route changes", async () => {
-    usePlayerStore.getState().play("https://embed.example/bc");
+    usePlayerStore.getState().play("https://bandcamp.com/EmbeddedPlayer/album=1");
     const user = userEvent.setup();
     render(
       <MemoryRouter initialEntries={["/"]}>
@@ -60,12 +60,46 @@ describe("layout persistence", () => {
     );
 
     const embed = screen.getByTestId("player-embed");
-    expect(embed).toHaveAttribute("src", "https://embed.example/bc");
+    expect(embed).toHaveAttribute("src", "https://bandcamp.com/EmbeddedPlayer/album=1");
 
     await user.click(screen.getByRole("link", { name: "about" }));
     expect(
       await screen.findByRole("heading", { name: "about" }),
     ).toBeInTheDocument();
     expect(screen.getByTestId("player-embed")).toBe(embed);
+  });
+
+  it("never renders a non-https embed from persisted state", () => {
+    // localStorage is client-writable, so the queue is re-checked at render.
+    usePlayerStore.getState().play("javascript:alert(1)");
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId("player-embed")).toBeNull();
+    expect(screen.getByText("track unavailable")).toBeInTheDocument();
+    // The slot still offers a way out of the bad track.
+    expect(screen.getByRole("button", { name: "previous" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "next" })).toBeInTheDocument();
+  });
+
+  it("leaves an unusable persisted track when next is pressed", async () => {
+    const user = userEvent.setup();
+    usePlayerStore.setState({
+      queue: ["http://old.example/embed", "https://bandcamp.com/EmbeddedPlayer/album=1"],
+      current: "http://old.example/embed",
+    });
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText("track unavailable")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "next" }));
+    expect(screen.getByTestId("player-embed")).toHaveAttribute(
+      "src",
+      "https://bandcamp.com/EmbeddedPlayer/album=1",
+    );
   });
 });

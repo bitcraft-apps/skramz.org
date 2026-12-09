@@ -1,5 +1,25 @@
 import type { App } from "../lib/http";
-import { RELEASE_TYPES, fetchClaimSources, normalizeName, publicWriteError, readBody, requireAuth } from "../lib/http";
+import {
+  ID_FIELD,
+  RELEASE_TYPES,
+  TEXT_FIELD,
+  YEAR_FIELD,
+  fetchClaimSources,
+  invalidField,
+  normalizeName,
+  publicWriteError,
+  readBody,
+  requireAuth,
+} from "../lib/http";
+
+// release_type keeps its dedicated enum check (message names the allowed set);
+// everything else is a plain scalar rule.
+const RELEASE_FIELDS = {
+  band_id: ID_FIELD,
+  title: { kind: "string", nonEmpty: true } as const,
+  release_year: YEAR_FIELD,
+  cover_r2_key: TEXT_FIELD,
+};
 
 function invalidReleaseType(value: unknown): boolean {
   // releases.release_type is NOT NULL; a present value must be in
@@ -45,6 +65,10 @@ export function registerReleases(app: App): void {
         422,
       );
     }
+    const problem = invalidField(parsed.body, RELEASE_FIELDS);
+    if (problem) {
+      return c.json({ error: { code: "invalid", message: problem } }, 422);
+    }
     const row = {
       id: crypto.randomUUID(),
       band_id: parsed.body.band_id,
@@ -87,14 +111,15 @@ export function registerReleases(app: App): void {
         422,
       );
     }
+    const problem = invalidField(parsed.body, RELEASE_FIELDS);
+    if (problem) {
+      return c.json({ error: { code: "invalid", message: problem } }, 422);
+    }
     const patch: Record<string, unknown> = {};
     for (const key of ["band_id", "title", "release_type", "release_year", "cover_r2_key"]) {
       if (parsed.body[key] !== undefined) patch[key] = parsed.body[key];
     }
     if (typeof patch.title === "string") {
-      if (!patch.title.trim()) {
-        return c.json({ error: { code: "invalid", message: "Field title must be a non-empty string" } }, 422);
-      }
       patch.title = patch.title.trim();
       // Server-computed; a client-supplied title_norm is ignored
       // (it is not in the copied key list, so it never reaches the UPDATE).

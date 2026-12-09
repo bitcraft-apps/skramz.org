@@ -1,5 +1,7 @@
 import type { App } from "../lib/http";
-import { fetchClaimSources, normalizeName, publicWriteError, readBody, requireAuth } from "../lib/http";
+import { TEXT_FIELD, fetchClaimSources, invalidField, normalizeName, publicWriteError, readBody, requireAuth } from "../lib/http";
+
+const MEMBER_FIELDS = { bio: TEXT_FIELD };
 
 export function registerMembers(app: App): void {
   // GET /api/members/:id — member + band history.
@@ -33,6 +35,10 @@ export function registerMembers(app: App): void {
     const parsed = await readBody(c);
     if (!parsed.ok || typeof parsed.body.name !== "string" || !parsed.body.name.trim()) {
       return c.json({ error: { code: "invalid", message: "Field name is required" } }, 422);
+    }
+    const problem = invalidField(parsed.body, MEMBER_FIELDS);
+    if (problem) {
+      return c.json({ error: { code: "invalid", message: problem } }, 422);
     }
     const row = {
       id: crypto.randomUUID(),
@@ -71,6 +77,10 @@ export function registerMembers(app: App): void {
       }
       patch.name = parsed.body.name.trim();
       patch.name_norm = normalizeName(parsed.body.name);
+    }
+    const problem = invalidField(parsed.body, MEMBER_FIELDS);
+    if (problem) {
+      return c.json({ error: { code: "invalid", message: problem } }, 422);
     }
     if (parsed.body.bio !== undefined) patch.bio = parsed.body.bio;
     if (Object.keys(patch).length === 0) {

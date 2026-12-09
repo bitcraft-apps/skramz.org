@@ -1,5 +1,5 @@
 import type { App } from "../lib/http";
-import { publicWriteError, readBody, requireAuth } from "../lib/http";
+import { ID_FIELD, hostAllowed, httpsUrl, invalidField, publicWriteError, readBody, requireAuth } from "../lib/http";
 
 // Portal allowlist: adding a portal (YouTube, Bandcamp, ...) is one map
 // entry here, one DDL CHECK value, one icon-map entry on the web side.
@@ -17,16 +17,10 @@ export function invalidBandLink(portal: unknown, url: unknown): string | null {
   if (typeof url !== "string" || !url.trim()) {
     return "Field url is required";
   }
-  let host: string;
-  try {
-    const parsed = new URL(url.trim());
-    if (parsed.protocol !== "https:") return "Field url must be a valid https URL";
-    host = parsed.hostname.toLowerCase();
-  } catch {
-    return "Field url must be a valid https URL";
-  }
-  const ok = PORTAL_HOSTS[portal].some((base) => host === base || host.endsWith(`.${base}`));
-  if (!ok) {
+  // httpsUrl validates/normalises the scheme, hostAllowed is the portal check.
+  const parsed = httpsUrl(url);
+  if (!parsed) return "Field url must be a valid https URL";
+  if (!hostAllowed(new URL(parsed).hostname.toLowerCase(), PORTAL_HOSTS[portal])) {
     return `Field url must be on ${PORTAL_HOSTS[portal].join(", ")}`;
   }
   return null;
@@ -50,7 +44,8 @@ export function registerBandLinks(app: App): void {
       id: crypto.randomUUID(),
       band_id: body.band_id,
       portal: body.portal,
-      url: (body.url as string).trim(),
+      // Store exactly the URL the gate validated.
+      url: httpsUrl(body.url) as string,
     };
     try {
       await c.env.DB.prepare("INSERT INTO band_links (id, band_id, portal, url) VALUES (?, ?, ?, ?)")
@@ -89,11 +84,14 @@ export function registerBandLinks(app: App): void {
     if (problem) {
       return c.json({ error: { code: "invalid", message: problem } }, 422);
     }
-    const patch: Record<string, unknown> = {};
-    for (const key of ["band_id", "portal", "url"]) {
-      const value = body[key];
-      if (value !== undefined) patch[key] = typeof value === "string" ? value.trim() : value;
+    const scalarProblem = invalidField(body, { band_id: ID_FIELD });
+    if (scalarProblem) {
+      return c.json({ error: { code: "invalid", message: scalarProblem } }, 422);
     }
+    const patch: Record<string, unknown> = {};
+    if (body.band_id !== undefined) patch.band_id = body.band_id;
+    if (body.portal !== undefined) patch.portal = body.portal;
+    if (body.url !== undefined) patch.url = httpsUrl(body.url);
     if (Object.keys(patch).length === 0) {
       return c.json({ error: { code: "invalid", message: "Nothing to update" } }, 422);
     }

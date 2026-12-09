@@ -2,8 +2,11 @@ import type { App } from "../lib/http";
 import {
   GRAPH_LIMIT,
   MEMBER_ROLES,
+  TEXT_FIELD,
+  YEAR_FIELD,
   escapeLike,
   fetchClaimSources,
+  invalidField,
   normalizeName,
   parseDepth,
   parseLimit,
@@ -11,6 +14,15 @@ import {
   readBody,
   requireAuth,
 } from "../lib/http";
+
+const BAND_FIELDS = {
+  name: { kind: "string", nonEmpty: true } as const,
+  formed_year: YEAR_FIELD,
+  disbanded_year: YEAR_FIELD,
+  location: TEXT_FIELD,
+  bio: TEXT_FIELD,
+  photo_r2_key: TEXT_FIELD,
+};
 
 export function registerBands(app: App): void {
   // GET /api/bands?search=&limit=&cursor= — LIKE on name_norm (idx_bands_norm).
@@ -150,6 +162,10 @@ export function registerBands(app: App): void {
     if (!parsed.ok || typeof parsed.body.name !== "string" || !parsed.body.name.trim()) {
       return c.json({ error: { code: "invalid", message: "Field name is required" } }, 422);
     }
+    const problem = invalidField(parsed.body, BAND_FIELDS);
+    if (problem) {
+      return c.json({ error: { code: "invalid", message: problem } }, 422);
+    }
     const row = {
       id: crypto.randomUUID(),
       name: parsed.body.name.trim(),
@@ -185,6 +201,10 @@ export function registerBands(app: App): void {
     const parsed = await readBody(c);
     if (!parsed.ok || typeof parsed.body.member_id !== "string" || !parsed.body.member_id) {
       return c.json({ error: { code: "invalid", message: "Field member_id is required" } }, 422);
+    }
+    const problem = invalidField(parsed.body, { joined_year: YEAR_FIELD, left_year: YEAR_FIELD });
+    if (problem) {
+      return c.json({ error: { code: "invalid", message: problem } }, 422);
     }
     const member = await c.env.DB.prepare("SELECT id FROM members WHERE id = ?")
       .bind(parsed.body.member_id)
@@ -248,10 +268,11 @@ export function registerBands(app: App): void {
       return c.json({ error: { code: "not_found", message: "Band not found" } }, 404);
     }
     const patch: Record<string, unknown> = {};
-    if (parsed.body.name !== undefined) {
-      if (typeof parsed.body.name !== "string" || !parsed.body.name.trim()) {
-        return c.json({ error: { code: "invalid", message: "Field name must be a non-empty string" } }, 422);
-      }
+    const problem = invalidField(parsed.body, BAND_FIELDS);
+    if (problem) {
+      return c.json({ error: { code: "invalid", message: problem } }, 422);
+    }
+    if (typeof parsed.body.name === "string") {
       patch.name = parsed.body.name.trim();
       patch.name_norm = normalizeName(parsed.body.name);
     }

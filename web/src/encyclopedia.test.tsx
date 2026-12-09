@@ -181,7 +181,7 @@ describe("band hero", () => {
         id: "l1",
         provider: "bandcamp",
         url: "https://bandcamp.example/x",
-        embed_url: "https://embed.example/bc",
+        embed_url: "https://bandcamp.com/EmbeddedPlayer/album=1",
       },
     ],
   };
@@ -214,12 +214,12 @@ describe("band hero", () => {
     const hero = await screen.findByLabelText("band hero");
     await user.click(within(hero).getByRole("button", { name: "play" }));
     const s = usePlayerStore.getState();
-    expect(s.current).toBe("https://embed.example/bc");
-    expect(s.queue).toEqual(["https://embed.example/bc"]);
+    expect(s.current).toBe("https://bandcamp.com/EmbeddedPlayer/album=1");
+    expect(s.queue).toEqual(["https://bandcamp.com/EmbeddedPlayer/album=1"]);
     expect(s.isPlaying).toBe(true);
     expect(screen.getByTestId("player-embed")).toHaveAttribute(
       "src",
-      "https://embed.example/bc",
+      "https://bandcamp.com/EmbeddedPlayer/album=1",
     );
   });
 
@@ -443,7 +443,7 @@ const releasePayload = {
       id: "l1",
       provider: "bandcamp",
       url: "https://bandcamp.example/x",
-      embed_url: "https://embed.example/bc",
+      embed_url: "https://bandcamp.com/EmbeddedPlayer/album=1",
     },
     {
       id: "l2",
@@ -476,12 +476,12 @@ describe("release listen section", () => {
     renderRelease();
     await user.click(await screen.findByRole("button", { name: "play bandcamp" }));
     const s = usePlayerStore.getState();
-    expect(s.current).toBe("https://embed.example/bc");
-    expect(s.queue).toEqual(["https://embed.example/bc"]);
+    expect(s.current).toBe("https://bandcamp.com/EmbeddedPlayer/album=1");
+    expect(s.queue).toEqual(["https://bandcamp.com/EmbeddedPlayer/album=1"]);
     expect(s.isPlaying).toBe(true);
     expect(screen.getByTestId("player-embed")).toHaveAttribute(
       "src",
-      "https://embed.example/bc",
+      "https://bandcamp.com/EmbeddedPlayer/album=1",
     );
   });
 
@@ -492,6 +492,57 @@ describe("release listen section", () => {
     expect(fallback).toHaveAttribute("href", "https://youtube.example/y");
     // Only the embeddable link enters the queue.
     expect(usePlayerStore.getState().queue).toEqual([]);
+  });
+
+  it("falls back to the outbound link for a legacy off-allowlist embed", async () => {
+    // Written before the embed host gate existed: the player would only show a
+    // CSP-blocked frame, so the row keeps its usable outbound link instead.
+    stubApi({
+      ...releasePayload,
+      media_links: [
+        {
+          id: "l-legacy",
+          provider: "deezer",
+          url: "https://deezer.example/album/1",
+          embed_url: "https://widget.deezer.com/widget/1",
+        },
+      ],
+    });
+    renderRelease();
+    const fallback = await screen.findByRole("link", { name: "deezer" });
+    expect(fallback).toHaveAttribute("href", "https://deezer.example/album/1");
+    expect(screen.queryByRole("button", { name: /play/ })).toBeNull();
+    expect(usePlayerStore.getState().queue).toEqual([]);
+  });
+
+  it("never renders or queues a non-https url or embed_url", async () => {
+    stubApi({
+      ...releasePayload,
+      media_links: [
+        {
+          id: "l-evil",
+          provider: "bandcamp",
+          url: "javascript:alert(1)",
+          embed_url: "javascript:alert(2)",
+        },
+        {
+          id: "l-data",
+          provider: "youtube",
+          url: "data:text/html,<script>alert(3)</script>",
+          embed_url: "data:text/html,<script>alert(4)</script>",
+        },
+      ],
+    });
+    renderRelease();
+    // Rows whose url and embed_url are both unusable are dropped rather than
+    // rendered: nothing executable reaches href/src and nothing enters the
+    // queue. The evidence ledger still records the claim.
+    expect(await screen.findByText("No streams yet.")).toBeInTheDocument();
+    expect(document.querySelector("main a[href]")).toBeNull();
+    expect(screen.queryByRole("button", { name: /play/ })).toBeNull();
+    expect(usePlayerStore.getState().queue).toEqual([]);
+    expect(document.querySelector("a[href^='javascript:']")).toBeNull();
+    expect(document.querySelector("a[href^='data:']")).toBeNull();
   });
 });
 
@@ -1648,6 +1699,7 @@ describe("band evidence connections", () => {
         row("c-long", "https://example.org/a/very/long/path/segment/that/goes/on"),
         row("c-root", "https://example.org/"),
         row("c-bad", "not a url"),
+        row("c-http", "http://www.ebullition.com/catalog43.html"),
       ],
     });
     renderBand();
@@ -1668,9 +1720,19 @@ describe("band evidence connections", () => {
     expect(
       within(ledger).getByRole("link", { name: "example.org" }),
     ).toHaveAttribute("href", "https://example.org/");
+    // A stored non-URL never becomes an href; the row keeps its evidence
+    // text but renders the neutral no-link marker instead.
+    expect(within(ledger).queryByRole("link", { name: "source" })).toBeNull();
+    const bad = ledger.querySelector("#ledger-row-c-bad");
+    expect(bad?.textContent).toContain("c-bad");
+    expect(bad?.querySelector("a")).toBeNull();
+    // Archived citations are often http-only; that is navigation, not
+    // execution, so the ledger keeps the link.
     expect(
-      within(ledger).getByRole("link", { name: "source" }),
-    ).toHaveAttribute("href", "not a url");
+      within(ledger).getByRole("link", {
+        name: "www.ebullition.com/catalog43.html",
+      }),
+    ).toHaveAttribute("href", "http://www.ebullition.com/catalog43.html");
   });
 });
 

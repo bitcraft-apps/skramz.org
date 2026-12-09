@@ -103,6 +103,132 @@ export function parseLimit(raw: string | undefined): number {
   return Math.min(n, MAX_LIMIT);
 }
 
+// ---- Write validation (ADR-0011) --------------------------------------
+// Untrusted values reach two different sinks: SQL columns that a public
+// encyclopedia renders, and href/src attributes in the SPA. Both are checked
+// here before the write, so a wrong type or scheme never reaches D1.
+
+// Embed iframes are the only third-party origin the page allows. This list,
+// the web copy in web/src/urls.ts and the CSP frame-src list in
+// web/public/_headers are checked against each other by
+// api/test/embed-hosts.test.ts — add a provider to all three.
+export const EMBED_HOSTS: readonly string[] = [
+  "bandcamp.com",
+  "youtube.com",
+  "youtube-nocookie.com",
+  "spotify.com",
+  "soundcloud.com",
+  "vimeo.com",
+  "music.apple.com",
+];
+
+// Years are display metadata with a wide plausible span, not a business rule:
+// the bound only keeps non-years and junk numbers out of INTEGER columns.
+const YEAR_MIN = 1900;
+const YEAR_MAX = 2100;
+
+export type FieldRule = {
+  kind: "string" | "int" | "https";
+  nullable?: boolean;
+  // string only: reject "" and whitespace-only values.
+  nonEmpty?: boolean;
+  // int only.
+  min?: number;
+  max?: number;
+  // https only: apex-or-subdomain allowlist.
+  hosts?: readonly string[];
+};
+
+// Shared rule set for the four year columns (bands, releases, band_members).
+export const YEAR_FIELD: FieldRule = { kind: "int", nullable: true, min: YEAR_MIN, max: YEAR_MAX };
+
+export const TEXT_FIELD: FieldRule = { kind: "string", nullable: true };
+
+export const ID_FIELD: FieldRule = { kind: "string", nonEmpty: true };
+
+export function hostAllowed(host: string, allowed: readonly string[]): boolean {
+  return allowed.some((base) => host === base || host.endsWith(`.${base}`));
+}
+
+// Parse once, keep only the two navigable schemes. Everything that rejects
+// `javascript:` / `data:` (and scheme-confusion spellings a
+// `startsWith("https://")` check would let through) starts here.
+function parseWebUrl(value: unknown): URL | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed : null;
+}
+
+// Navigable citation link: http is allowed because archived zine and label
+// pages are often http-only, and a link is navigation, not execution. Used for
+// claim_sources.source_url. Returns the canonical href (what callers store).
+export function httpUrl(value: unknown, allowedHosts?: readonly string[]): string | null {
+  const parsed = parseWebUrl(value);
+  if (!parsed) return null;
+  if (allowedHosts && !hostAllowed(parsed.hostname.toLowerCase(), allowedHosts)) return null;
+  return parsed.href;
+}
+
+// Strict https, for anything rendered as an outbound button or an iframe src
+// (`media_links`, `band_links`). Optional apex-or-subdomain host allowlist.
+export function httpsUrl(value: unknown, allowedHosts?: readonly string[]): string | null {
+  const parsed = parseWebUrl(value);
+  if (!parsed || parsed.protocol !== "https:") return null;
+  if (allowedHosts && !hostAllowed(parsed.hostname.toLowerCase(), allowedHosts)) return null;
+  return parsed.href;
+}
+
+// Table-driven scalar check for one write body. Only keys present in the body
+// are checked, so PATCH stays partial. Returns the first offender as a
+// message naming the field (never the value), or null when the body is clean.
+export function invalidField(
+  body: Record<string, unknown>,
+  rules: Record<string, FieldRule>,
+): string | null {
+  for (const [key, rule] of Object.entries(rules)) {
+    const value = body[key];
+    if (value === undefined) continue;
+    if (value === null) {
+      if (rule.nullable) continue;
+      return `Field ${key} must not be null`;
+    }
+    if (rule.kind === "int") {
+      if (typeof value !== "number" || !Number.isInteger(value)) {
+        return `Field ${key} must be an integer`;
+      }
+      if (rule.min !== undefined && value < rule.min) {
+        return `Field ${key} must be >= ${rule.min}`;
+      }
+      if (rule.max !== undefined && value > rule.max) {
+        return `Field ${key} must be <= ${rule.max}`;
+      }
+      continue;
+    }
+    if (typeof value !== "string") {
+      return `Field ${key} must be a string`;
+    }
+    if (rule.kind === "string") {
+      if (rule.nonEmpty && !value.trim()) {
+        return `Field ${key} must be a non-empty string`;
+      }
+      continue;
+    }
+    if (!httpsUrl(value, rule.hosts)) {
+      return rule.hosts
+        ? `Field ${key} must be an https URL on ${rule.hosts.join(", ")}`
+        : `Field ${key} must be an https URL`;
+    }
+  }
+  return null;
+}
+
 export async function readBody(c: AppContext): Promise<{ ok: true; body: Record<string, unknown> } | { ok: false }> {
   try {
     const parsed = await c.req.json();
@@ -129,7 +255,7 @@ export type ClaimSourceRow = {
   value: string | null;
   status: string;
   tier: number;
-  source_url: string;
+  source_url: string | null;
   accessed_at: string;
   created_at: string;
   updated_at: string;
@@ -162,7 +288,11 @@ export async function fetchClaimSources(
     )
     .bind(...vals)
     .all<ClaimSourceRow>();
-  return rows.results;
+  // Re-validated on read (defence in depth): rows written before the write
+  // gate, or straight into D1 by seeds, still cannot become an executable
+  // href. http stays valid here — archived citations are often http-only —
+  // and the row is kept; only an unusable link is dropped.
+  return rows.results.map((row) => ({ ...row, source_url: httpUrl(row.source_url) }));
 }
 
 // Writes require `Authorization: Bearer <INGESTION_TOKEN>` (timing-safe

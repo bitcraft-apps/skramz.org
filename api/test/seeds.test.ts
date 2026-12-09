@@ -85,6 +85,36 @@ describe("seeds (real seed files applied shared-first to local SQLite/D1-like DB
     }
   });
 
+  it("flags malformed, non-navigable URLs and keeps http citations", () => {
+    const band = "band-saetia";
+    const source = db.prepare(
+      "INSERT INTO claim_sources (id, entity_type, entity_id, field, value, status, tier, source_url, accessed_at) VALUES (?, 'band', ?, 'location', 'x', 'confirmed', 2, ?, '2026-10-20')",
+    );
+    source.run("bad-scheme", band, "javascript:alert(1)");
+    source.run("bad-empty-host", band, "https://");
+    source.run("bad-space", band, "https://a b");
+    // Archived citations may stay on http — that is the one allowed exception.
+    source.run("ok-http", band, "http://www.ebullition.com/catalog43.html");
+    db.prepare("INSERT INTO media_links (id, band_id, provider, url) VALUES (?, ?, ?, ?)").run(
+      "bad-media",
+      band,
+      "bandcamp",
+      "https://",
+    );
+    db.prepare("INSERT INTO band_links (id, band_id, portal, url) VALUES (?, ?, ?, ?)").run(
+      "bad-link",
+      band,
+      "rym",
+      "https://",
+    );
+
+    const flagged = verifyRows(db)
+      .filter((row) => row.chk === "insecure_url")
+      .map((row) => row.id)
+      .sort();
+    expect(flagged).toEqual(["bad-empty-host", "bad-link", "bad-media", "bad-scheme", "bad-space"]);
+  });
+
   it("shares one neutral person row across Saetia and Yaphet Kotto", () => {
     const rows = db
       .prepare("SELECT id FROM members WHERE name_norm = ?")
